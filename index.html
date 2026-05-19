@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>1-10ならべゲーム（かずのおべんきょう版）</title>
+    <style>
+        body {
+            font-family: 'Helvetica Neue', Arial, sans-serif;
+            background-color: #2e7d32;
+            color: white;
+            text-align: center;
+            margin: 0;
+            padding: 20px;
+        }
+        h1 { margin-bottom: 10px; font-size: 26px; }
+        .info { font-size: 18px; margin-bottom: 15px; min-height: 27px; }
+        
+        /* ば（ボード）のスタイル */
+        .board-container {
+            max-width: 550px;
+            margin: 0 auto 20px auto;
+            background-color: #1b5e20;
+            padding: 15px;
+            border-radius: 10px;
+            box-shadow: inset 0 0 10px rgba(0,0,0,0.5);
+        }
+        .row-title {
+            text-align: left;
+            font-size: 14px;
+            color: #a5d6a7;
+            margin: 5px 0 2px 10px;
+        }
+        .board-row {
+            display: flex;
+            justify-content: center;
+            gap: 6px;
+            min-height: 70px;
+            margin-bottom: 15px;
+        }
+        .board-row:last-child {
+            margin-bottom: 0;
+        }
+
+        /* カードのスタイル */
+        .card {
+            width: 42px;
+            height: 65px;
+            background-color: white;
+            color: black;
+            border-radius: 6px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 22px;
+            font-weight: bold;
+            box-shadow: 2px 2px 5px rgba(0,0,0,0.3);
+            user-select: none;
+        }
+        
+        /* れつごとの いろわけ（あか と あお） */
+        .card.red-team { color: #d32f2f; }
+        .card.blue-team { color: #1976d2; }
+
+        /* カードがまだ置かれていない枠（数字を？にしています） */
+        .card.empty {
+            background-color: rgba(0, 0, 0, 0.2);
+            color: rgba(255, 255, 255, 0.4);
+            border: 1px dashed rgba(255, 255, 255, 0.3);
+            box-shadow: none;
+            font-size: 18px;
+        }
+        /* まんなかの5 */
+        .card.center-base { background-color: #ffeb3b; } 
+        
+        /* てふだ */
+        .hand-container {
+            margin-top: 20px;
+        }
+        .hand {
+            display: flex;
+            justify-content: center;
+            gap: 8px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+            min-height: 80px;
+        }
+        .hand .card {
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+        .hand .card:hover {
+            transform: translateY(-10px);
+            background-color: #e0e0e0;
+        }
+        /* だせるカードをピカピカ光らせる */
+        .hand .card.playable {
+            box-shadow: 0 0 15px #ffff00;
+            border: 2px solid #ffff00;
+            animation: pulse 1.5s infinite;
+        }
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+            100% { transform: scale(1); }
+        }
+
+        /* ボタン */
+        button {
+            padding: 12px 24px;
+            font-size: 18px;
+            font-weight: bold;
+            background-color: #ff9800;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            box-shadow: 0 4px #e65100;
+        }
+        button:active {
+            box-shadow: 0 1px #e65100;
+            transform: translateY(3px);
+        }
+    </style>
+</head>
+<body>
+
+    <h1>1〜10 ならべゲーム（かずのおべんきょう）</h1>
+    <div class="info" id="status">じゅんび中...</div>
+    <div class="info" id="pass-count">あなたの パス: 0 / 3</div>
+
+    <h3>ーー ば（おきばしょ） ーー</h3>
+    <div class="board-container">
+        <div class="row-title">🔴 あかの れつ</div>
+        <div class="board-row" id="board-row1"></div>
+        
+        <div class="row-title">🔵 あおの れつ</div>
+        <div class="board-row" id="board-row2"></div>
+    </div>
+
+    <div class="hand-container">
+        <h3>ーー あなたの てふだ ーー</h3>
+        <div class="hand" id="player-hand"></div>
+        <button id="pass-btn" onclick="playerPass()">パスする</button>
+        <button id="restart-btn" onclick="initGame()" style="display:none; background-color: #2196f3; box-shadow: 0 4px #0d47a1;">もういちど あそぶ</button>
+    </div>
+
+    <script>
+        let playerHand = [];
+        let cpuHand = [];
+        let boardRed = Array(11).fill(false);
+        let boardBlue = Array(11).fill(false);
+        let playerPasses = 0;
+        const MAX_PASSES = 3;
+        let isPlayerTurn = true;
+
+        function initGame() {
+            playerHand = [];
+            cpuHand = [];
+            boardRed = Array(11).fill(false);
+            boardBlue = Array(11).fill(false);
+            
+            boardRed[5] = true;
+            boardBlue[5] = true;
+            
+            playerPasses = 0;
+            isPlayerTurn = true;
+
+            let pool = [];
+            const targets = [1, 2, 3, 4, 6, 7, 8, 9, 10];
+            targets.forEach(n => {
+                pool.push({ num: n, type: 'red' });
+                pool.push({ num: n, type: 'blue' });
+            });
+
+            pool.sort(() => Math.random() - 0.5);
+
+            playerHand = pool.slice(0, 9);
+            cpuHand = pool.slice(9, 18);
+
+            const sortHand = (hand) => {
+                return hand.sort((a, b) => {
+                    if (a.num !== b.num) return a.num - b.num;
+                    return a.type === 'red' ? -1 : 1;
+                });
+            };
+            playerHand = sortHand(playerHand);
+            cpuHand = sortHand(cpuHand);
+
+            document.getElementById('restart-btn').style.display = 'none';
+            document.getElementById('pass-btn').style.display = 'inline-block';
+
+            updateUI();
+        }
+
+        function isPlayable(card) {
+            const state = (card.type === 'red') ? boardRed : boardBlue;
+            return state[card.num - 1] || state[card.num + 1];
+        }
+
+        function updateUI() {
+            document.getElementById('pass-count').innerText = `あなたの パスした かず: ${playerPasses} / ${MAX_PASSES}`;
+
+            // 1れつめ（あか）のばしょ：数字をかくして「？」にする
+            const row1Div = document.getElementById('board-row1');
+            row1Div.innerHTML = '';
+            for (let i = 1; i <= 10; i++) {
+                const card = document.createElement('div');
+                if (boardRed[i]) {
+                    card.className = 'card red-team' + (i === 5 ? ' center-base' : '');
+                    card.innerText = i;
+                } else {
+                    card.className = 'card empty';
+                    card.innerText = '？'; // 数字を「？」にかえました
+                }
+                row1Div.appendChild(card);
+            }
+
+            // 2れつめ（あお）のばしょ：数字をかくして「？」にする
+            const row2Div = document.getElementById('board-row2');
+            row2Div.innerHTML = '';
+            for (let i = 1; i <= 10; i++) {
+                const card = document.createElement('div');
+                if (boardBlue[i]) {
+                    card.className = 'card blue-team' + (i === 5 ? ' center-base' : '');
+                    card.innerText = i;
+                } else {
+                    card.className = 'card empty';
+                    card.innerText = '？'; // 数字を「？」にかえました
+                }
+                row2Div.appendChild(card);
+            }
+
+            // あなたのてふだ
+            const handDiv = document.getElementById('player-hand');
+            handDiv.innerHTML = '';
+            playerHand.forEach((cardObj, index) => {
+                const card = document.createElement('div');
+                card.className = `card ${cardObj.type}-team`;
+                card.innerText = cardObj.num;
+                
+                if (isPlayerTurn && isPlayable(cardObj)) {
+                    card.classList.add('playable');
+                    card.onclick = () => playCard(index);
+                }
+                handDiv.appendChild(card);
+            });
+
+            if (isPlayerTurn) {
+                document.getElementById('status').innerText = `あなたの ばんです。ひかる カードを えらんでね！（あいての のこり: ${cpuHand.length}まい）`;
+            } else {
+                document.getElementById('status').innerText = `あいてが かんがえ中...`;
+            }
+        }
+
+        function playCard(index) {
+            if (!isPlayerTurn) return;
+
+            const card = playerHand[index];
+            if (card.type === 'red') {
+                boardRed[card.num] = true;
+            } else {
+                boardBlue[card.num] = true;
+            }
+
+            playerHand.splice(index, 1);
+            updateUI();
+
+            if (playerHand.length === 0) {
+                endGame("あなたの かちです！ すごい！");
+                return;
+            }
+
+            isPlayerTurn = false;
+            updateUI();
+            setTimeout(cpuTurn, 1200);
+        }
+
+        function playerPass() {
+            if (!isPlayerTurn) return;
+
+            playerPasses++;
+            if (playerPasses >= MAX_PASSES) {
+                endGame("3かい パスしたので あなたの まけです。ざんねん！");
+                return;
+            }
+
+            isPlayerTurn = false;
+            updateUI();
+            setTimeout(cpuTurn, 1200);
+        }
+
+        function cpuTurn() {
+            let playableIndex = cpuHand.findIndex(card => isPlayable(card));
+
+            if (playableIndex !== -1) {
+                const card = cpuHand[playableIndex];
+                if (card.type === 'red') {
+                    boardRed[card.num] = true;
+                } else {
+                    boardBlue[card.num] = true;
+                }
+                cpuHand.splice(playableIndex, 1);
+                
+                if (cpuHand.length === 0) {
+                    updateUI();
+                    endGame("あいての かちです！ つぎは かとうね！");
+                    return;
+                }
+            } else {
+                alert("あいては だせる カードが ないので パスしました。");
+            }
+
+            isPlayerTurn = true;
+            updateUI();
+        }
+
+        function endGame(message) {
+            document.getElementById('status').innerText = message;
+            document.getElementById('pass-btn').style.display = 'none';
+            document.getElementById('restart-btn').style.display = 'inline-block';
+            
+            const cards = document.querySelectorAll('.hand .card');
+            cards.forEach(card => card.onclick = null);
+        }
+
+        initGame();
+    </script>
+</body>
+</html>
